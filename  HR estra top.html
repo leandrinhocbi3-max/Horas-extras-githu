@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle de Horas Extras</title>
+
+<style>
+body{font-family:Arial;background:#eafff5;margin:0;padding:15px}
+.card{background:#fff;border-radius:16px;padding:15px;margin-bottom:15px;box-shadow:0 4px 10px rgba(0,0,0,.1)}
+h1,h2{color:#047857;margin:5px 0}
+input,button,textarea{width:100%;padding:10px;margin-top:8px;border-radius:10px;border:1px solid #ccc;box-sizing:border-box}
+button{background:#10b981;color:#fff;border:none;font-weight:bold}
+.percent{display:flex;gap:10px}
+.percent button{flex:1}
+.active{background:#059669}
+.summary{background:linear-gradient(135deg,#10b981,#059669);color:#fff;text-align:center}
+.valor{font-size:22px;font-weight:bold}
+.registro{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee}
+.domingo{color:red}
+.obs{font-size:12px;color:#666;margin-top:3px;font-style:italic}
+canvas{width:100%;height:250px}
+textarea{resize:vertical;min-height:60px;font-family:Arial}
+</style>
+</head>
+
+<body>
+
+<div class="card"><h1>⏱️ Controle de Horas Extras</h1></div>
+
+<div class="card summary">
+  <h2>Total Geral</h2>
+  <div class="valor" id="totalGeral">R$ 0,00</div>
+</div>
+
+<div class="card">
+  <p>75%: <strong id="total75">R$ 0,00</strong></p>
+  <p>125%: <strong id="total125">R$ 0,00</strong></p>
+</div>
+
+<div class="card">
+  <h2>➕ Adicionar</h2>
+  <input type="date" id="data">
+  <input type="number" id="valorHora" placeholder="Valor da hora">
+  <input type="number" id="horas" placeholder="Horas">
+  <input type="number" id="minutos" placeholder="Minutos">
+  
+  <textarea id="observacao" placeholder="Observação (ex: plantão, projeto X, reunião extra, etc.)"></textarea>
+
+  <div class="percent">
+    <button class="active" onclick="setPerc(1.75)" id="b75">75%</button>
+    <button onclick="setPerc(2.25)" id="b125">125%</button>
+  </div>
+
+  <div class="card" style="background:#ecfdf5">
+    <div class="valor" id="valorCalc">R$ 0,00</div>
+  </div>
+
+  <button onclick="salvar()">Adicionar</button>
+</div>
+
+<div class="card">
+  <h2>📆 Filtrar</h2>
+  <input type="date" id="fini">
+  <input type="date" id="ffim">
+  <button onclick="listar()">Aplicar Filtro</button>
+</div>
+
+<div class="card">
+  <h2>📈 Horas</h2>
+  <canvas id="graf"></canvas>
+</div>
+
+<div class="card">
+  <h2>📋 Registros</h2>
+  <div id="lista"></div>
+</div>
+
+<script>
+let perc=1.75;
+let dados=JSON.parse(localStorage.getItem("horas"))||[];
+
+function setPerc(v){
+  perc=v;
+  b75.classList.remove("active");
+  b125.classList.remove("active");
+  (v===1.75?b75:b125).classList.add("active");
+  calc();
+}
+
+function calc(){
+  let vh=+valorHora.value||0;
+  let h=+horas.value||0;
+  let m=+minutos.value||0;
+  let v=(h+m/60)*vh*perc;
+  valorCalc.innerText=v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+}
+
+valorHora.oninput=horas.oninput=minutos.oninput=calc;
+
+function salvar(){
+  if(!data.value)return alert("Informe a data");
+  let h=+horas.value||0,m=+minutos.value||0;
+  if(h===0&&m===0)return;
+  let total=h+m/60;
+  let v=total*(+valorHora.value)*perc;
+  
+  let obs = observacao.value.trim();
+  if (!obs) {
+    obs = "Sem observação";
+  }
+  
+  dados.push({
+    data: data.value,
+    horas: total,
+    valor: v,
+    perc,
+    observacao: obs
+  });
+  
+  localStorage.setItem("horas",JSON.stringify(dados));
+  
+  // Limpar campos após salvar
+  data.value = '';
+  valorHora.value = '';
+  horas.value = '';
+  minutos.value = '';
+  observacao.value = '';
+  
+  listar();
+}
+
+function listar(){
+  lista.innerHTML="";
+  let t75=0,t125=0;
+  let fi=fini.value,ff=ffim.value;
+
+  let filt=dados.filter(r=>{
+    if(fi&&r.data<fi)return false;
+    if(ff&&r.data>ff)return false;
+    return true;
+  });
+
+  filt.forEach(r=>{
+    r.perc===1.75?t75+=r.valor:t125+=r.valor;
+    let d=new Date(r.data);
+    let dom=d.getDay()==0?"domingo":"";
+    
+    // Formatar data para exibição
+    let dataFormatada = new Date(r.data).toLocaleDateString('pt-BR');
+    
+    lista.innerHTML+=`
+      <div class="registro ${dom}">
+        <div>
+          <div>${dataFormatada} (${r.perc===1.75?"75%":"125%"}) - ${r.horas.toFixed(2)}h</div>
+          <div class="obs">${r.observacao}</div>
+        </div>
+        <strong>${r.valor.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</strong>
+      </div>`;
+  });
+
+  total75.innerText=t75.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+  total125.innerText=t125.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+  totalGeral.innerText=(t75+t125).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+  grafico(filt);
+}
+
+function grafico(arr){
+  let ctx=graf.getContext("2d");
+  ctx.clearRect(0,0,graf.width,graf.height);
+  let max=Math.max(...arr.map(a=>a.horas),1);
+  arr.forEach((r,i)=>{
+    ctx.fillStyle=r.perc===1.75?"blue":"red";
+    ctx.fillRect(i*40,200-(r.horas/max*180),20,r.horas/max*180);
+  });
+}
+
+// Configurar data atual como padrão
+window.onload = function() {
+  const hoje = new Date().toISOString().split('T')[0];
+  data.value = hoje;
+  fini.value = hoje.substring(0, 8) + '01'; // Primeiro dia do mês
+  ffim.value = hoje;
+  listar();
+};
+</script>
+
+</body>
+</html>
